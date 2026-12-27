@@ -1,0 +1,12 @@
+groups:
+  - name: aegisai
+    rules:
+      - alert: HighP95Latency
+        expr: aegis_p95_latency_ms > 3000
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "AegisAI p95 latency above 3s"}
+      - alert: ApiDown
+        expr: up{job="aegisai-api"} == 0
+        for: 2m
+        labels: {severity: critical}

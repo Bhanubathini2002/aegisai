@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test-eval-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install fastapi "uvicorn[standard]" pydantic httpx "sqlalchemy[asyncio]" aiosqlite pytest pytest-asyncio python-multipart ruff
+      - name: Lint
+        run: ruff check apps/api tests scripts
+      - name: Unit + integration tests (all 8 phases)
+        run: PYTHONPATH=apps/api pytest -q
+      - name: Eval gate (regression threshold)
+        run: PYTHONPATH=apps/api python scripts/eval_gate.py
+      - name: Security red-team gate
+        run: PYTHONPATH=apps/api python scripts/red_team.py
+      - name: Build API image
+        run: docker build -f apps/api/Dockerfile -t aegisai-api:ci .

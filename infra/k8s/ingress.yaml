@@ -1,0 +1,13 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aegisai
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"          # canary release: weighted traffic split
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: aegisai.example.com
+      http: {paths: [{path: /, pathType: Prefix,
+              backend: {service: {name: aegisai-api, port: {number: 80}}}}]}

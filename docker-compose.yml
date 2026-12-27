@@ -1,0 +1,79 @@
+# AegisAI full local stack:  docker compose up --build
+# Profiles:  --profile local-llm  (Ollama)   --profile gpu  (vLLM, needs NVIDIA runtime)
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: {POSTGRES_USER: aegis, POSTGRES_PASSWORD: aegis, POSTGRES_DB: aegis}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U aegis"], interval: 5s, timeout: 3s, retries: 10}
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongodata:/data/db]
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: {MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports: ["5672:5672", "15672:15672"]
+  api:
+    build: {context: ., dockerfile: apps/api/Dockerfile}
+    env_file: [.env.example]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aegis:aegis@postgres:5432/aegis
+      REDIS_URL: redis://redis:6379/0
+      MONGO_URL: mongodb://mongo:27017/aegis_audit
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//
+      S3_ENDPOINT: http://minio:9000
+    ports: ["8000:8000"]
+    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_started},
+                 mongo: {condition: service_started}, minio: {condition: service_started},
+                 rabbitmq: {condition: service_started}}
+  worker:
+    build: {context: ., dockerfile: apps/api/Dockerfile}
+    command: celery -A worker worker --loglevel=info --workdir=/app/apps/worker
+    environment: {RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//, REDIS_URL: redis://redis:6379/0}
+    depends_on: [rabbitmq, redis]
+  web:
+    build: {context: ./apps/web}
+    environment: {NEXT_PUBLIC_API_URL: http://localhost:8000}
+    ports: ["3000:3000"]
+    depends_on: [api]
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: [./infra/prometheus:/etc/prometheus]
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:latest
+    environment: {GF_SECURITY_ADMIN_PASSWORD: admin}
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+  langfuse:
+    image: langfuse/langfuse:2
+    environment:
+      DATABASE_URL: postgresql://aegis:aegis@postgres:5432/aegis
+      NEXTAUTH_SECRET: change-me
+      SALT: change-me
+      NEXTAUTH_URL: http://localhost:3002
+    ports: ["3002:3000"]
+    depends_on: [postgres]
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [local-llm]
+    ports: ["11434:11434"]
+    volumes: [ollamadata:/root/.ollama]
+  vllm:
+    image: vllm/vllm-openai:latest
+    profiles: [gpu]
+    # Continuous batching + PagedAttention are vLLM defaults; speculative decoding:
+    command: --model Qwen/Qwen2.5-7B-Instruct --speculative-model Qwen/Qwen2.5-0.5B-Instruct --num-speculative-tokens 5 --enable-prefix-caching
+    ports: ["8001:8000"]
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]}}}
+volumes: {pgdata: {}, mongodata: {}, miniodata: {}, ollamadata: {}}

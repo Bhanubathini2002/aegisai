@@ -1,0 +1,5 @@
+{"title":"AegisAI — LLMOps","schemaVersion":39,"panels":[
+ {"type":"stat","title":"Documents indexed","targets":[{"expr":"aegis_documents"}]},
+ {"type":"stat","title":"Chunks","targets":[{"expr":"aegis_chunks"}]},
+ {"type":"timeseries","title":"p95 latency (ms)","targets":[{"expr":"aegis_p95_latency_ms"}]},
+ {"type":"timeseries","title":"Requests","targets":[{"expr":"aegis_requests_total"}]}]}
