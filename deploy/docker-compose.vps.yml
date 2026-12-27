@@ -6,7 +6,7 @@ services:
     build: {context: .., dockerfile: apps/api/Dockerfile}
     container_name: aegisai-api
     restart: unless-stopped
-    env_file: [.env]
+    env_file: [../.env]
     environment:
       AEGIS_ENV: prod
       AEGIS_DEMO_AUTH: "true"
