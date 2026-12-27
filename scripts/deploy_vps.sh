@@ -6,7 +6,8 @@
 set -euo pipefail
 cd /opt/aegisai
 git pull --ff-only || true
-docker compose -f deploy/docker-compose.vps.yml up -d --build
+docker compose -f deploy/docker-compose.vps.yml pull api
+docker compose -f deploy/docker-compose.vps.yml up -d
 for i in $(seq 1 30); do
   curl -fsS http://127.0.0.1:3410/healthz && break || sleep 2
 done

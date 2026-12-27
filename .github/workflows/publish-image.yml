@@ -1,0 +1,28 @@
+name: publish-image
+# Fast pipeline: build on GitHub, VPS only pulls (never builds on the loaded server).
+on:
+  push:
+    branches: [main]
+    paths: ["apps/api/**", "skills/**", "pyproject.toml", ".github/workflows/publish-image.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/bhanubathini2002/aegisai-api:latest
+            ghcr.io/bhanubathini2002/aegisai-api:${{ github.sha }}

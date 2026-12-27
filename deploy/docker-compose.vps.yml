@@ -3,6 +3,7 @@
 # /opt/aegisai/.env on the server only — never in the repo.
 services:
   api:
+    image: ghcr.io/bhanubathini2002/aegisai-api:latest
     build: {context: .., dockerfile: apps/api/Dockerfile}
     container_name: aegisai-api
     restart: unless-stopped
