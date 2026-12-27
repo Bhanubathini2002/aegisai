@@ -302,7 +302,7 @@ async def chat(body: ChatIn, authorization: str | None = Header(None)):
         memory.session_append(body.session_id, "user", question)
         memory.session_append(body.session_id, "assistant", answer)
         response = {"answer": answer, "citations": result["citations"], "abstained": result["abstained"],
-                    "model": gen["model"], "route_reason": route.reason, "ttft_ms": gen["ttft_ms"],
+                    "model": settings.llm_model or gen["model"], "route_reason": route.reason, "ttft_ms": gen["ttft_ms"],
                     "cost": cost, "output_valid": validation["valid"],
                     "grounding": grounding_check(answer, context),
                     "prompt_variant": ab_assign(user["sub"]), "semantic_cache_hit": False}
