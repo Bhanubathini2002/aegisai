@@ -92,3 +92,38 @@ def test_transformer_attention_kv_cache_and_training():
         {"model": "closed-xl", "kind": "closed", "accuracy": 0.9, "latency_ms": 900, "cost_per_1k": 5.0}])
     assert bench2["best_accuracy"] == "closed-xl" and bench2["fastest"] == "open-8b"
     assert "RAG" in rag_vs_finetuning()["aegis_default"]
+
+def test_real_provider_wiring(monkeypatch):
+    from aegis import llm
+    from aegis.config import settings
+    # Payload shape for OpenAI-compatible providers (Grok proxy/OpenAI/xAI/Ollama/vLLM)
+    payload = llm.openai_compatible_payload("grok-4", "leave?")
+    assert payload["model"] == "grok-4" and payload["messages"][-1]["content"] == "leave?"
+    # Provider selection: LLM_* (Grok proxy) wins; nothing configured -> local extractive
+    monkeypatch.setattr(settings, "llm_base_url", "https://proxy.example/v1")
+    monkeypatch.setattr(settings, "llm_model", "grok-4.7")
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+    assert llm.active_provider() == "openai-compatible:grok-4.7"
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "xai_api_key", "")
+    monkeypatch.setattr(settings, "ollama_enabled", False)
+    assert "local-extractive" in llm.active_provider()
+    assert llm.provider_chain(["local-ollama"])["local-ollama"] is llm.local_extractive_generate
+
+@pytest.mark.asyncio
+async def test_openai_compatible_call_and_429():
+    import httpx
+    from aegis import llm
+    def handler(request):
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"choices": [{"message": {"content": "20 days [doc_hr:c0]"}}]})
+    text = await llm.openai_compatible_generate(
+        "https://proxy.example/v1", "test-key", "grok-4.7", "leave?",
+        transport=httpx.MockTransport(handler))
+    assert text == "20 days [doc_hr:c0]"
+    def limited(request):
+        return httpx.Response(429, headers={"retry-after": "3"}, json={})
+    with pytest.raises(llm.ProviderRateLimit):
+        await llm.openai_compatible_generate(
+            "https://proxy.example/v1", "k", "m", "q", transport=httpx.MockTransport(limited))

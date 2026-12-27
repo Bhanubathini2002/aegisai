@@ -131,6 +131,56 @@ async def generate_with_fallback(prompt: str, chain: list[str], providers: dict)
             errors.append({"model": model, "error": str(exc)})
     raise RuntimeError(f"all providers failed: {errors}")
 
+def openai_compatible_payload(model: str, prompt: str) -> dict:
+    return {"model": model, "messages": [
+        {"role": "system", "content": system_prompt()},
+        {"role": "user", "content": prompt}], "temperature": 0.2}
+
+async def openai_compatible_generate(base_url: str, api_key: str, model: str, prompt: str,
+                                     transport=None) -> str:
+    """Real provider call: OpenAI, xAI Grok, the VPS Grok proxy, Ollama /v1 and vLLM all
+    speak this API. 429 -> ProviderRateLimit so the fallback chain moves on."""
+    import httpx
+    async with httpx.AsyncClient(timeout=120, transport=transport) as c:
+        r = await c.post(f"{base_url.rstrip('/')}/chat/completions",
+                         json=openai_compatible_payload(model, prompt),
+                         headers={"Authorization": f"Bearer {api_key}"} if api_key else {})
+        if r.status_code == 429:
+            raise ProviderRateLimit(float(r.headers.get("retry-after", "1")))
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+
+def provider_chain(chain: list[str]) -> dict:
+    """Map routed model names to real providers when configured; local extractive otherwise.
+    Priority: LLM_* (Grok proxy) > OPENAI_API_KEY > XAI_API_KEY > Ollama > local."""
+    providers = {}
+    for model in chain:
+        if settings.llm_base_url and settings.llm_model:
+            providers[model] = (lambda p, m=settings.llm_model: openai_compatible_generate(
+                settings.llm_base_url, settings.llm_api_key, m, p))
+        elif model.startswith("gpt") and settings.openai_api_key:
+            providers[model] = (lambda p, m=model: openai_compatible_generate(
+                "https://api.openai.com/v1", settings.openai_api_key, m, p))
+        elif settings.xai_api_key:
+            providers[model] = (lambda p: openai_compatible_generate(
+                "https://api.x.ai/v1", settings.xai_api_key, settings.xai_model, p))
+        elif model == "local-ollama" and settings.ollama_enabled:
+            providers[model] = ollama_generate
+        else:
+            providers[model] = local_extractive_generate
+    return providers
+
+def active_provider() -> str:
+    if settings.llm_base_url and settings.llm_model:
+        return f"openai-compatible:{settings.llm_model}"
+    if settings.openai_api_key:
+        return "openai"
+    if settings.xai_api_key:
+        return f"xai:{settings.xai_model}"
+    if settings.ollama_enabled:
+        return f"ollama:{settings.ollama_model}"
+    return "local-extractive (zero-cost offline)"
+
 async def ollama_generate(prompt: str) -> str:  # pragma: no cover - needs running Ollama
     import httpx
     async with httpx.AsyncClient(timeout=120) as c:

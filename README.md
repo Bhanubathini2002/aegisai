@@ -142,6 +142,6 @@ make eval && make redteam
   LangGraph, OpenAI Agents SDK, Vault). Set the env keys / install the `agents`/`lab`/`otel`
   extras to swap in the real providers — no call-site changes.
 - **Infra artifacts are complete configs, not applied.** Compose/K8s/Helm/Terraform/CI are
-  ready to run; nothing was deployed to a cloud account or published from this build.
+  ready to run; the VPS deploy uses deploy/docker-compose.vps.yml (single resource-capped API container behind Caddy).
 - Seeded demo corpus: HR leave + remote-work policies for tenant `default`, so `/chat`
   answers with citations immediately.

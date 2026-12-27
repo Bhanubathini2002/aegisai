@@ -19,6 +19,16 @@ class Settings:
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
     vllm_base_url: str = os.getenv("VLLM_BASE_URL", "http://localhost:8000/v1")
+    # Real LLM providers (keys via env/Vault only, never in repo/chat).
+    # LLM_* = any OpenAI-compatible endpoint (e.g. the Grok proxy already on the VPS).
+    llm_base_url: str = os.getenv("LLM_BASE_URL", "")
+    llm_api_key: str = os.getenv("LLM_API_KEY", "")
+    llm_model: str = os.getenv("LLM_MODEL", "")
+    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
+    xai_api_key: str = os.getenv("XAI_API_KEY", "")
+    xai_model: str = os.getenv("XAI_MODEL", "grok-4")
+    ollama_enabled: bool = os.getenv("OLLAMA_ENABLED", "") == "true"
+    demo_auth: bool = os.getenv("AEGIS_DEMO_AUTH", "true") == "true"
     prompt_version: str = os.getenv("PROMPT_VERSION", "v3")
     model_version: str = os.getenv("MODEL_VERSION", "router-v2")
     canary_weight: float = float(os.getenv("CANARY_WEIGHT", "0.1"))

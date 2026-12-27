@@ -1,0 +1,16 @@
+# Lightweight single-container deploy for a shared VPS (API only, resource-capped).
+# Full stack: ../docker-compose.yml. Env (incl. LLM_* Grok proxy + JWT secret) lives in
+# /opt/aegisai/.env on the server only — never in the repo.
+services:
+  api:
+    build: {context: .., dockerfile: apps/api/Dockerfile}
+    container_name: aegisai-api
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      AEGIS_ENV: prod
+      AEGIS_DEMO_AUTH: "true"
+      DATABASE_URL: sqlite+aiosqlite:///./aegis.db
+    ports: ["127.0.0.1:3410:8000"]
+    mem_limit: 512m
+    cpus: 0.5

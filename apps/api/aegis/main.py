@@ -53,12 +53,14 @@ from .lab import (
 )
 from .llm import (
     TokenBudget,
+    active_provider,
     batch_inference,
     build_prompt,
     generate_with_fallback,
     gpu_vs_api_cost,
     grounding_check,
     local_extractive_generate,
+    provider_chain,
     route_model,
     tokenize,
 )
@@ -145,7 +147,7 @@ def guard_rate(key: str):
 
 # ---------------- health / versioning / flags (Phase 8) ----------------
 @app.get("/healthz")
-async def healthz(): return {"status": "ok", "env": settings.env}
+async def healthz(): return {"status": "ok", "env": settings.env, "provider": active_provider()}
 @app.get("/readyz")
 async def readyz():
     problems = settings.validate_prod()
@@ -164,9 +166,18 @@ class LoginIn(BaseModel):
     user_id: str = Field(min_length=1); tenant_id: str = "default"; role: str = "analyst"
 @app.post("/auth/login")
 async def login(body: LoginIn):
-    return {"access_token": create_jwt(body.user_id, body.tenant_id, body.role),
-            "refresh_token": create_jwt(body.user_id, body.tenant_id, body.role, ttl_s=7 * 86400, kind="refresh"),
-            "token_type": "bearer"}
+    if not settings.demo_auth:
+        raise HTTPException(403, "demo login disabled; use OAuth/OIDC")
+    # Demo posture (also on the public deploy): role capped at analyst, tenant pinned to
+    # the seeded demo tenant, so admin/operator endpoints are unreachable via demo login.
+    if settings.env == "prod":
+        role = body.role if body.role in ("viewer", "analyst") else "analyst"
+        tenant_id = "default"
+    else:
+        role, tenant_id = body.role, body.tenant_id
+    return {"access_token": create_jwt(body.user_id, tenant_id, role),
+            "refresh_token": create_jwt(body.user_id, tenant_id, role, ttl_s=7 * 86400, kind="refresh"),
+            "token_type": "bearer", "role": role, "tenant_id": tenant_id}
 class RefreshIn(BaseModel): refresh_token: str
 @app.post("/auth/refresh")
 async def refresh(body: RefreshIn):
@@ -277,11 +288,14 @@ async def chat(body: ChatIn, authorization: str | None = Header(None)):
         route = route_model(question, tenant_tier="enterprise" if user["role"] == "admin" else "standard")
         if not budget.charge(user["tenant_id"], 500):
             raise HTTPException(429, "tenant token budget exhausted")
-        context = "\n".join(r["text"] for r in result.get("results", []))
+        context = "\n".join(f"{r['citation']} {r['text']}" for r in result.get("results", []))
         prompt = build_prompt(question, context=context)[-1]["content"]
-        gen = await generate_with_fallback(prompt, route.chain,
-                    {m: local_extractive_generate for m in route.chain})
-        answer = result["answer"]
+        gen = await generate_with_fallback(prompt, route.chain, provider_chain(route.chain))
+        # Use the real provider's answer only when its citations validate against
+        # retrieved evidence; otherwise fall back to the extractive cited answer.
+        gen_validation = output_validation(gen["text"], result["citations"])
+        answer = gen["text"] if (gen_validation["valid"] and gen_validation["cited"]
+                                 and not result["abstained"]) else result["answer"]
         validation = output_validation(answer, result["citations"])
         cost = cost_per_request(gen["model"], prompt, answer)
         store.usage.append({**cost, "tenant_id": user["tenant_id"], "latency_ms": gen["ttft_ms"]})
