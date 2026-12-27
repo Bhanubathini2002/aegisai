@@ -12,6 +12,7 @@ services:
       AEGIS_ENV: prod
       AEGIS_DEMO_AUTH: "true"
       DATABASE_URL: sqlite+aiosqlite:///./aegis.db
+      AEGIS_ALLOW_SQLITE: "true"
     ports: ["127.0.0.1:3410:8000"]
     mem_limit: 512m
     cpus: 0.5

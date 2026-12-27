@@ -37,8 +37,10 @@ class Settings:
         problems = []
         if self.env == "prod" and self.jwt_secret in ("dev-only-secret", "change-me-in-prod-use-vault"):
             problems.append("jwt_secret must come from Vault/K8s Secret in prod")
-        if self.env == "prod" and "sqlite" in self.database_url:
-            problems.append("prod requires PostgreSQL, not sqlite")
+        if (self.env == "prod" and "sqlite" in self.database_url
+                and os.getenv("AEGIS_ALLOW_SQLITE") != "true"):
+            problems.append("prod requires PostgreSQL, not sqlite "
+                            "(set AEGIS_ALLOW_SQLITE=true only for single-container demo)")
         return problems
 
 settings = Settings()
